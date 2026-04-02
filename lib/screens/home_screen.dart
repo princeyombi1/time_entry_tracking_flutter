@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -20,6 +21,8 @@ class _MyHomePageState extends State<MyHomePage> {
   DateTime date = DateTime.now();
   final TextEditingController totalTimeController = TextEditingController();
   final TextEditingController noteController = TextEditingController();
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -138,53 +141,81 @@ class _MyHomePageState extends State<MyHomePage> {
                       }
                       final projectsNames = groupedEntries.keys.toList();
 
-                      return ListView.builder(
-                          itemCount: projectsNames.length,
-                          itemBuilder: (context, index){
-                            final projectName = projectsNames[index];
-                            final entries = groupedEntries[projectName] ?? [];
-                            return Column(
-                                  children: [
-                                    Padding(
-                                      padding: EdgeInsets.all(16.0),
-                                      child: Text(projectName),
-                                    ),
-                                    ...entries.map((entry){
-                                      final taskName = provider.tasks
-                                          .firstWhere((t) => t.id == entry.taskId,
-                                          orElse: () => Task(id:'', name: "Deleted Task")) // Fallback
-                                          .name;
-                                      return Card(
-                                        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                        child: ListTile(
-                                          title: Text(
-                                            '$taskName - ${entry.totalTime}h',
-                                            style: const TextStyle(fontWeight: FontWeight.bold),
-                                          ),
-                                          subtitle: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              if (entry.note.isNotEmpty) Text(entry.note),
-                                              Text(
-                                                entry.date.toLocal().toString().split(' ')[0],
-                                                style: const TextStyle(fontSize: 12, color: Colors.grey),
-                                              ),
-                                            ],
-                                          ),
-                                          trailing: IconButton(
-                                            icon: const Icon(Icons.delete, color: Colors.redAccent),
-                                            onPressed: () {
-                                              // Call your provider to delete the entry
-                                              provider.removeTimeEntry(entry.id);
-                                            },
-                                          ),
+                      //Préparation des données pour le graphique
+                      List<PieChartSectionData> chartSections = groupedEntries.entries.map((entry){
+                        double totalHours = entry.value.fold(0.0, (sum, item)=> sum + item.totalTime);
+                        return PieChartSectionData(
+                          value: totalHours,
+                          title: '${entry.key}\n ${totalHours}h',
+                          color: Colors.teal.withOpacity(0.6),
+                          radius: 50,
+                        );
+                      }).toList();
+
+                      return Column(
+                        children: [
+                          SizedBox(height: 20,),
+                          // --- ZONE GRAPHIQUE ---
+                          if(allEntries.isNotEmpty)
+                            SizedBox(
+                              height: 300,
+                              child: PieChart(PieChartData(sections: chartSections)),
+                            ),
+                          SizedBox(height: 20,),
+                          // --- ZONE LISTE ---
+                          Expanded(
+                              child: ListView.builder(
+                                  itemCount: projectsNames.length,
+                                  itemBuilder: (context, index){
+                                    final projectName = projectsNames[index];
+                                    final entries = groupedEntries[projectName] ?? [];
+                                    return Column(
+                                      children: [
+                                        Padding(
+                                          padding: EdgeInsets.all(16.0),
+                                          child: Text(projectName),
                                         ),
-                                      );
-                                    })
-                                  ],
-                            );
-                          }
+                                        ...entries.map((entry){
+                                          final taskName = provider.tasks
+                                              .firstWhere((t) => t.id == entry.taskId,
+                                              orElse: () => Task(id:'', name: "Unknown Task"))
+                                              .name;
+                                          return Card(
+                                            margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                            child: ListTile(
+                                              title: Text(
+                                                '$taskName - ${entry.totalTime}h',
+                                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                              ),
+                                              subtitle: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  if (entry.note.isNotEmpty) Text(entry.note),
+                                                  Text(
+                                                    entry.date.toLocal().toString().split(' ')[0],
+                                                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                                                  ),
+                                                ],
+                                              ),
+                                              trailing: IconButton(
+                                                icon: const Icon(Icons.delete, color: Colors.redAccent),
+                                                onPressed: () {
+                                                  // Call your provider to delete the entry
+                                                  provider.removeTimeEntry(entry.id);
+                                                },
+                                              ),
+                                            ),
+                                          );
+                                        })
+                                      ],
+                                    );
+                                  }
+                              )
+                          )
+                        ],
                       );
+
+
                     }
                 ),
               ]
