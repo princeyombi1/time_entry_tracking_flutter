@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/date_symbol_data_file.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:time_tracker/provider/time_entry_provider.dart';
 import 'package:time_tracker/screens/add_entry_screen.dart';
 import 'package:time_tracker/screens/add_project_screen.dart';
@@ -11,7 +11,7 @@ import 'package:localstorage/localstorage.dart';
 Future<void> main() async{
   WidgetsFlutterBinding.ensureInitialized();
   await initLocalStorage();
-  await initializeDateFormatting('fr_FR', '');
+  await initializeDateFormatting('fr_FR', null);
   runApp(
       MultiProvider(
           providers: [

@@ -1,11 +1,45 @@
+import 'dart:io';
+
+import 'package:csv/csv.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:time_tracker/models/project_model.dart';
 import 'package:time_tracker/models/task_model.dart';
 import 'package:time_tracker/models/time_entry_model.dart';
 import 'package:time_tracker/provider/time_entry_provider.dart';
+
+//EXPORT ENTRIES TO CSV
+Future<void> exportEntriesToCsv(List<TimeEntry> entries, List<Project> projects) async{
+  // 1. Préparer les données (En-tête + Lignes)
+  List<List<dynamic>> rows = [];
+  rows.add(["Date", "Projet", "Durée (h)", "Note"]); // Colonnes Excel
+
+  for(var entry in entries){
+    final projectName = projects
+        .firstWhere((t)=> t.id == entry.projectId).name;
+
+    List<dynamic> row = [];
+    row.add(entry.date.toIso8601String().split('T')[0]);
+    row.add(projectName);
+    row.add(entry.totalTime);
+    row.add(entry.note);
+    rows.add(row);
+  }
+  // 2. Convertir en chaîne de caractères CSV
+  String csvData = ListToCsvConverter().convert(rows);
+  // 3. Obtenir le dossier temporaire et enregistrer
+  final directory = await getTemporaryDirectory();
+  final path = "${directory.path}/export_temps.csv";
+  final file = File(path);
+  await file.writeAsString(csvData);
+  // 4. Partager le fichier (pour que l'utilisateur puisse se l'envoyer)
+  await Share.shareXFiles([XFile(path)], text: 'Mon rapport de temps');
+  print('Fichier exporté');
+}
 
 class MyHomePage extends StatefulWidget {
   const MyHomePage({super.key, required this.title});
@@ -21,8 +55,6 @@ class _MyHomePageState extends State<MyHomePage> {
   DateTime date = DateTime.now();
   final TextEditingController totalTimeController = TextEditingController();
   final TextEditingController noteController = TextEditingController();
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +82,16 @@ class _MyHomePageState extends State<MyHomePage> {
                   title: Text('Tasks'),
                   onTap: (){
                     Navigator.pushNamed(context, '/tasks');
+                  },
+                ),
+                // Dans ton Drawer, sous tes ListTile existants :
+                ListTile(
+                  leading: const Icon(Icons.download, color: Colors.teal),
+                  title: const Text('Exporter en CSV'),
+                  onTap: () async {
+                    final provider = Provider.of<TimeEntryProvider>(context, listen: false);
+                    await exportEntriesToCsv(provider.times, provider.projects);
+                    Navigator.pop(context); // Fermer le menu
                   },
                 ),
               ],
@@ -83,7 +125,8 @@ class _MyHomePageState extends State<MyHomePage> {
                         itemCount: entries.length,
                           itemBuilder: (context, index){
                             final entry = entries[index];
-                            String formatDate = DateFormat('d MMMM y').format(entry.date);
+                            final DateFormat formatter = DateFormat.yMMMMd('fr_FR');
+                            String formatDate = formatter.format(entry.date);
                             final projectName = provider.projects
                                 .firstWhere((p) => p.id == entry.projectId,
                                 orElse: () => Project(id: '', name: "Unknown Project")) // Fallback
@@ -159,9 +202,15 @@ class _MyHomePageState extends State<MyHomePage> {
                           if(allEntries.isNotEmpty)
                             SizedBox(
                               height: 300,
-                              child: PieChart(PieChartData(sections: chartSections)),
+                              child: PieChart(
+                                  PieChartData(
+                                      sections: chartSections,
+                                    sectionsSpace: 2
+                                  )
+                              ),
                             ),
                           SizedBox(height: 20,),
+                          Divider(height: 30),
                           // --- ZONE LISTE ---
                           Expanded(
                               child: ListView.builder(
@@ -169,6 +218,28 @@ class _MyHomePageState extends State<MyHomePage> {
                                   itemBuilder: (context, index){
                                     final projectName = projectsNames[index];
                                     final entries = groupedEntries[projectName] ?? [];
+
+                                    return ExpansionTile( // Utilisation d'un menu déroulant pour plus de clarté
+                                      title: Text(projectName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                      subtitle: Text("${entries.length} entrées"),
+                                      children: entries.map((entry) {
+                                        final taskName = provider.tasks
+                                            .firstWhere((t) => t.id == entry.taskId,
+                                            orElse: () => Task(id:'', name: "Tâche supprimée"))
+                                            .name;
+
+                                        return ListTile(
+                                          title: Text("$taskName - ${entry.totalTime}h"),
+                                          subtitle: Text(DateFormat('d MMMM y').format(entry.date)),
+                                          trailing: IconButton(
+                                            icon: const Icon(Icons.delete, size: 20, color: Colors.red,),
+                                            onPressed: () => provider.removeTimeEntry(entry.id),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    );
+
+                                    /* AFFICHE EN CARD
                                     return Column(
                                       children: [
                                         Padding(
@@ -200,7 +271,6 @@ class _MyHomePageState extends State<MyHomePage> {
                                               trailing: IconButton(
                                                 icon: const Icon(Icons.delete, color: Colors.redAccent),
                                                 onPressed: () {
-                                                  // Call your provider to delete the entry
                                                   provider.removeTimeEntry(entry.id);
                                                 },
                                               ),
@@ -209,6 +279,8 @@ class _MyHomePageState extends State<MyHomePage> {
                                         })
                                       ],
                                     );
+
+                                     */
                                   }
                               )
                           )
